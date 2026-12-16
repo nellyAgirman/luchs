@@ -102,7 +102,7 @@ function onHostMessage(conn, msg) {
     if (!NET.started) {
       NET.started = true;
       closeModal();
-      newGame({ opponents: 0, expert: prefs.expert }, [prefs.name, name]);
+      newGame({ opponents: 0 }, [prefs.name, name]);
       flashBanner(`${name} ist da!`);
     } else {
       if (modalKind === 'net') closeModal();
@@ -155,7 +155,6 @@ function viewFor(pi) {
     me: pi,
     busy,
     gameId: G.gameId,
-    settings: { expert: G.settings.expert },
     round: G.round, starter: G.starter, current: G.current, phase: G.phase,
     knockCaller: G.knockCaller, turnCount: G.turnCount,
     drawn: mc(G.drawn), drawnFrom: G.drawnFrom,

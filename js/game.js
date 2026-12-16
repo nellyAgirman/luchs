@@ -20,8 +20,8 @@ let G = null; // Spielzustand
 let busy = false; // blockiert Eingaben während Animationen/Computerzügen
 let ME = 0; // Index der Person an diesem Bildschirm
 let NET = { role: 'local' }; // 'local' | 'host' | 'guest' (siehe online.js)
-// Einstellungen bleiben im Browser gespeichert (Name, Gedächtnishilfe, Expertenvariante)
-const prefs = { memory: false, name: '', expert: false };
+// Einstellungen bleiben im Browser gespeichert (Name, Gedächtnishilfe)
+const prefs = { memory: false, name: '' };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('niko-prefs') || localStorage.getItem('luchs-prefs') || '{}')); } catch (e) { /* egal */ }
 const savePrefs = () => { try { localStorage.setItem('niko-prefs', JSON.stringify(prefs)); } catch (e) { /* egal */ } };
 
@@ -164,9 +164,9 @@ function replaceCards(pi, idxs, card, fromDiscard) {
   const p = G.players[pi];
   idxs = [...idxs].sort((a, b) => a - b);
   const chosen = idxs.map((i) => p.cards[i]);
-  const placeFaceUp = fromDiscard && !G.settings.expert;
+  // Die neue Karte liegt immer verdeckt in der Reihe – auch wenn sie vom Ablagestapel kam
   if (fromDiscard) G.players.forEach((q) => card.knownBy.add(q.idx));
-  card.faceUp = placeFaceUp;
+  card.faceUp = false;
 
   if (idxs.length === 1) {
     p.cards[idxs[0]] = card;
@@ -772,7 +772,6 @@ function showStartModal() {
     <label>Dein Name <input id="s-name" value="${esc(prefs.name)}" maxlength="14" placeholder="z. B. Nelly" autocomplete="nickname"></label>
     <p id="s-name-err" class="field-err"></p>
     <label class="check"><input type="checkbox" id="s-memory"${prefs.memory ? ' checked' : ''}> Gedächtnishilfe (bekannte Werte klein anzeigen)</label>
-    <label class="check"><input type="checkbox" id="s-expert"${prefs.expert ? ' checked' : ''}> Expertenvariante (Ablagekarten kommen verdeckt in die Reihe)</label>
 
     <div class="mode-box">
       <h3>Gegen den Computer</h3>
@@ -796,7 +795,6 @@ function showStartModal() {
   const readPrefs = () => {
     prefs.name = $('#s-name').value.trim();
     prefs.memory = $('#s-memory').checked;
-    prefs.expert = $('#s-expert').checked;
     savePrefs();
   };
   // Online muss ein echter Name her, sonst liest die andere Seite „Du ist am Zug“
@@ -813,7 +811,7 @@ function showStartModal() {
     readPrefs();
     netLeave();
     closeModal();
-    newGame({ opponents: Number($('#s-opp').value), expert: prefs.expert }, [prefs.name || 'Du']);
+    newGame({ opponents: Number($('#s-opp').value) }, [prefs.name || 'Du']);
   };
   $('#s-host').onclick = () => { if (!needName()) hostOnline(); };
   const join = () => {
@@ -839,7 +837,7 @@ function showRules(backToStart) {
       <li><span class="chip peek">7–8 Blick</span> schau dir eine deiner Karten an</li>
       <li><span class="chip spy">9–10 Spähen</span> schau dir eine Karte von jemand anderem an</li>
       <li><span class="chip swap">11–12 Tausch</span> tausche eine deiner Karten ungesehen mit einer fremden</li>
-      <li>Die offene Karte musst du einbauen. Sie bleibt dann für alle sichtbar in deiner Reihe.</li>
+      <li>Die offene Karte musst du einbauen. Sie kommt verdeckt in deine Reihe – merk sie dir.</li>
       <li><b>Paare & mehr:</b> Du kannst mehrere gleiche Karten auf einmal gegen eine neue austauschen – deine Reihe schrumpft. Liegst du daneben, werden sie aufgedeckt und die neue Karte kommt dazu; ab 3 falschen Karten gibt's noch eine Strafkarte obendrauf.</li>
     </ul>
     <p><b>Kachpo:</b> Du glaubst, du liegst vorn? Dann ruf Kachpo – alle anderen sind noch genau einmal dran. Hast du danach die kleinste (oder gleich kleinste) Summe, kassierst du 0 Punkte. Sonst gibt's deine Summe plus 10 Strafpunkte.</p>
