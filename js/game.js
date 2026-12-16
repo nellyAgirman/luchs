@@ -20,8 +20,8 @@ let G = null; // Spielzustand
 let busy = false; // blockiert Eingaben während Animationen/Computerzügen
 let ME = 0; // Index der Person an diesem Bildschirm
 let NET = { role: 'local' }; // 'local' | 'host' | 'guest' (siehe online.js)
-// Einstellungen bleiben im Browser gespeichert (Name, Gedächtnishilfe)
-const prefs = { memory: false, name: '' };
+// Einstellungen bleiben im Browser gespeichert (Name, Gedächtnishilfe, Würfeln)
+const prefs = { memory: false, name: '', dice: true };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('niko-prefs') || localStorage.getItem('luchs-prefs') || '{}')); } catch (e) { /* egal */ }
 const savePrefs = () => { try { localStorage.setItem('niko-prefs', JSON.stringify(prefs)); } catch (e) { /* egal */ } };
 
@@ -52,12 +52,31 @@ function newGame(settings, humans) {
     gameId: Math.random().toString(36).slice(2, 8),
     players: players.map((p, i) => ({ ...p, idx: i, cards: [], total: 0, resetUsed: false, roundScore: null, history: [] })),
     round: 0,
-    starter: Math.floor(Math.random() * players.length),
+    starter: 0, // ohne Würfeln beginnt, wer das Spiel gestartet hat
+    dice: null,
     log: [],
   };
+  if (settings.dice) {
+    G.dice = rollDice(players.length);
+    G.starter = G.dice.winner;
+  }
   busy = false;
   newRound();
 }
+
+// Jede Person würfelt einmal; bei Gleichstand ganz oben wird neu gewürfelt
+function rollDice(n) {
+  for (;;) {
+    const rolls = Array.from({ length: n }, () => 1 + Math.floor(Math.random() * 6));
+    const max = Math.max(...rolls);
+    if (rolls.filter((r) => r === max).length === 1) {
+      return { id: Math.random().toString(36).slice(2, 8), rolls, winner: rolls.indexOf(max) };
+    }
+  }
+}
+
+const DICE_MS = 1300; // so lange rollen die Würfel
+const DICE_HOLD_MS = 1700; // danach bleibt das Ergebnis stehen
 
 function newRound() {
   G.round++;
@@ -83,9 +102,24 @@ function newRound() {
     idxs.forEach((i) => p.cards[i].knownBy.add(p.idx));
   }
   G.current = G.starter;
-  addLog(`<b>Runde ${G.round}</b> – ${esc(G.players[G.starter].name)} beginnt.`);
-  G.phase = 'setupPeek';
+  const rolling = G.dice && G.round === 1;
+  // Beim Würfeln erst nach dem Wurf ins Protokoll, sonst verrät es das Ergebnis
+  const logStart = () => addLog(`<b>Runde ${G.round}</b> – ${esc(G.players[G.starter].name)} beginnt.`);
+  if (!rolling) {
+    logStart();
+    G.phase = 'setupPeek';
+    return render();
+  }
+  G.phase = 'dice';
   render();
+  const game = G;
+  setTimeout(() => {
+    if (G !== game || G.phase !== 'dice') return;
+    addLog('Gewürfelt: ' + G.players.map((p, i) => `${nm(i)} ${G.dice.rolls[i]}`).join(', '));
+    logStart();
+    G.phase = 'setupPeek';
+    render();
+  }, DICE_MS + DICE_HOLD_MS);
 }
 
 function finishSetupPeek(a) {
@@ -593,7 +627,7 @@ function cardHTML(card, { show, small, selectable, selected, hl, hint, p, i, big
 function playerHTML(p) {
   const me = p.idx === ME;
   const myMove = G.current === ME && !busy;
-  const isTurn = G.current === p.idx && G.phase !== 'roundEnd' && G.phase !== 'setupPeek';
+  const isTurn = G.current === p.idx && !['roundEnd', 'setupPeek', 'dice'].includes(G.phase);
   const ph = G.phase;
   const pk = G.peeked[ME] || [];
   const cards = p.cards.map((c, i) => {
@@ -625,7 +659,9 @@ function promptAndButtons() {
   let text = '', btns = '';
   const btn = (id, label, cls = '', dis = false) => `<button id="${id}" class="btn ${cls}"${dis ? ' disabled' : ''}>${label}</button>`;
   const mine = G.current === ME;
-  if (ph === 'setupPeek') {
+  if (ph === 'dice') {
+    text = diceHTML();
+  } else if (ph === 'setupPeek') {
     const pk = G.peeked[ME] || [];
     if (G.ready.includes(ME)) {
       const others = G.players.filter((q) => q.isHuman && !G.ready.includes(q.idx)).map((q) => esc(q.name));
@@ -665,8 +701,46 @@ function promptAndButtons() {
       default: text = '';
     }
   }
-  if (G.knockCaller !== null && ph !== 'roundEnd') text = `<span class="knock-note">${G.knockCaller === ME ? "Du hast" : esc(G.players[G.knockCaller].name) + " hat"} Kachpo gerufen – letzte Züge!</span> ` + text;
+  if (G.knockCaller !== null && ph !== 'roundEnd' && ph !== 'dice') text = `<span class="knock-note">${G.knockCaller === ME ? "Du hast" : esc(G.players[G.knockCaller].name) + " hat"} Kachpo gerufen – letzte Züge!</span> ` + text;
   return { text, btns };
+}
+
+/* ---------- Würfeln, wer anfängt ----------
+   Die Würfel rollen auf jedem Bildschirm selbst (Zufallsaugen), bis DICE_MS um ist,
+   dann zeigen sie das Ergebnis, das der Host ausgewürfelt hat. */
+const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+const diceAnim = { id: null, end: 0, timer: null };
+
+function dieHTML(v, win) {
+  const cells = Array.from({ length: 9 }, (_, k) => `<i${PIPS[v].includes(k) ? ' class="pip"' : ''}></i>`).join('');
+  return `<span class="die${win ? ' win' : ''}">${cells}</span>`;
+}
+
+function diceHTML() {
+  const d = G.dice;
+  if (!d) return '';
+  const settled = diceAnim.id === d.id && Date.now() >= diceAnim.end;
+  const boxes = G.players.map((p, i) => {
+    const v = settled ? d.rolls[i] : 1 + Math.floor(Math.random() * 6);
+    return `<span class="die-box${settled ? '' : ' rolling'}">${dieHTML(v, settled && i === d.winner)}<span>${p.idx === ME ? 'Du' : esc(p.name)}</span></span>`;
+  }).join('');
+  const who = d.winner === ME ? 'Du beginnst!' : `${esc(G.players[d.winner].name)} beginnt!`;
+  return `<span class="dice-title">Wer fängt an?</span><span class="dice-row">${boxes}</span>
+    <span class="dice-result${settled ? ' show' : ''}">${settled ? who : '&nbsp;'}</span>`;
+}
+
+function runDiceAnim() {
+  if (!G || G.phase !== 'dice' || !G.dice) return;
+  if (diceAnim.id !== G.dice.id) {
+    diceAnim.id = G.dice.id;
+    diceAnim.end = Date.now() + DICE_MS;
+  }
+  if (diceAnim.timer) return;
+  diceAnim.timer = setInterval(() => {
+    const done = !G || G.phase !== 'dice' || Date.now() >= diceAnim.end;
+    if (G && G.phase === 'dice') $('#prompt').innerHTML = diceHTML();
+    if (done) { clearInterval(diceAnim.timer); diceAnim.timer = null; }
+  }, 90);
 }
 
 let roundModalKey = null;
@@ -692,6 +766,7 @@ function render() {
     : '';
   $('#drawn').classList.toggle('visible', !!G.drawn);
 
+  if (G.phase === 'dice') runDiceAnim();
   const { text, btns } = promptAndButtons();
   $('#prompt').innerHTML = text;
   $('#buttons').innerHTML = btns;
@@ -772,6 +847,7 @@ function showStartModal() {
     <label>Dein Name <input id="s-name" value="${esc(prefs.name)}" maxlength="14" placeholder="z. B. Nelly" autocomplete="nickname"></label>
     <p id="s-name-err" class="field-err"></p>
     <label class="check"><input type="checkbox" id="s-memory"${prefs.memory ? ' checked' : ''}> Gedächtnishilfe (bekannte Werte klein anzeigen)</label>
+    <label class="check"><input type="checkbox" id="s-dice"${prefs.dice ? ' checked' : ''}> Würfeln, wer anfängt <small>(Testphase – aus: wer das Spiel startet, beginnt)</small></label>
 
     <div class="mode-box">
       <h3>Gegen den Computer</h3>
@@ -795,6 +871,7 @@ function showStartModal() {
   const readPrefs = () => {
     prefs.name = $('#s-name').value.trim();
     prefs.memory = $('#s-memory').checked;
+    prefs.dice = $('#s-dice').checked;
     savePrefs();
   };
   // Online muss ein echter Name her, sonst liest die andere Seite „Du ist am Zug“
@@ -811,7 +888,7 @@ function showStartModal() {
     readPrefs();
     netLeave();
     closeModal();
-    newGame({ opponents: Number($('#s-opp').value) }, [prefs.name || 'Du']);
+    newGame({ opponents: Number($('#s-opp').value), dice: prefs.dice }, [prefs.name || 'Du']);
   };
   $('#s-host').onclick = () => { if (!needName()) hostOnline(); };
   const join = () => {

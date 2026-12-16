@@ -102,7 +102,7 @@ function onHostMessage(conn, msg) {
     if (!NET.started) {
       NET.started = true;
       closeModal();
-      newGame({ opponents: 0 }, [prefs.name, name]);
+      newGame({ opponents: 0, dice: prefs.dice }, [prefs.name, name]);
       flashBanner(`${name} ist da!`);
     } else {
       if (modalKind === 'net') closeModal();
@@ -142,14 +142,15 @@ function scheduleSync() {
   });
 }
 
-// Ansicht für Person pi: Werte nur für Karten, die sie kennen darf
+// Ansicht für Person pi: Werte nur für Karten, die sie gerade sehen darf.
+// Verdeckte Karten anderer bekommen nie einen Wert mit – auch wenn pi sie sich gemerkt hat.
 function viewFor(pi) {
   const end = G.phase === 'roundEnd';
-  const mc = (c) => c && {
+  const mc = (c, mine) => c && {
     id: c.id,
     faceUp: c.faceUp,
-    k: c.knownBy.has(pi),
-    v: c.faceUp || end || c.knownBy.has(pi) || G.reveal.get(c.id) === pi ? c.v : null,
+    k: mine && c.knownBy.has(pi),
+    v: c.faceUp || end || G.reveal.get(c.id) === pi || (mine && c.knownBy.has(pi)) ? c.v : null,
   };
   return {
     me: pi,
@@ -157,16 +158,17 @@ function viewFor(pi) {
     gameId: G.gameId,
     round: G.round, starter: G.starter, current: G.current, phase: G.phase,
     knockCaller: G.knockCaller, turnCount: G.turnCount,
-    drawn: mc(G.drawn), drawnFrom: G.drawnFrom,
+    drawn: mc(G.drawn, G.current === pi || G.drawnFrom === 'discard'), drawnFrom: G.drawnFrom,
+    dice: G.dice,
     selected: G.selected, swapOwn: G.swapOwn,
     hl: [...G.hl],
     reveal: [...G.reveal].filter(([, who]) => who === pi),
     peeked: G.peeked, ready: G.ready,
     deck: G.deck.length,
-    discard: G.discard.map(mc),
+    discard: G.discard.map((c) => mc(c, true)),
     players: G.players.map((p) => ({
       name: p.name, idx: p.idx, isHuman: p.isHuman, total: p.total, resetUsed: p.resetUsed,
-      roundScore: p.roundScore, history: p.history, cards: p.cards.map(mc),
+      roundScore: p.roundScore, history: p.history, cards: p.cards.map((c) => mc(c, p.idx === pi)),
     })),
     log: G.log.slice(-40).map((e) => logText(e, pi)),
     result: G.result,

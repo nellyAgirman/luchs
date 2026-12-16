@@ -30,6 +30,7 @@ Dann <http://127.0.0.1:5173> öffnen.
 ## Optionen
 
 - **Gedächtnishilfe**: zeigt die Werte deiner bekannten Karten als kleines Abzeichen
+- **Würfeln, wer anfängt** (Testschalter, standardmäßig an): Zu Spielbeginn würfeln alle, die höchste Zahl beginnt. Aus: Wer das Spiel startet bzw. erstellt, beginnt
 
 ## Dateien
 
