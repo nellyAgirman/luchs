@@ -2,7 +2,7 @@
 
 Ein Kartenspiel fürs Gedächtnis: Merk dir deine verdeckten Karten und komm mit der kleinsten Summe ins Ziel. Du spielst allein gegen 1–3 Computer-Gegner oder online zu zweit.
 
-**Online spielen:** <https://nellyagirman.github.io/luchs/>
+**Online spielen:** <https://nellyagirman.github.io/niko/>
 
 ## Lokal starten
 
