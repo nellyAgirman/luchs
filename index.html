@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Niko – das Merkspiel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header>
+    <div class="logo">NIKO</div>
+    <div id="round-info"></div>
+    <div class="header-btns">
+      <button id="btn-rules" class="btn ghost">Regeln</button>
+      <button id="btn-new" class="btn ghost">Neues Spiel</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="table">
+      <div id="opponents"></div>
+
+      <div id="center">
+        <div class="pile" id="deck"></div>
+        <div class="pile" id="discard"></div>
+        <div class="pile" id="drawn"></div>
+      </div>
+
+      <div id="controls">
+        <p id="prompt"></p>
+        <div id="buttons"></div>
+      </div>
+
+      <div id="me"></div>
+    </section>
+
+    <aside id="sidebar">
+      <h3>Spielverlauf</h3>
+      <ul id="log"></ul>
+    </aside>
+  </main>
+
+  <div id="banner"></div>
+  <div id="modal"><div id="modal-body"></div></div>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/online.js"></script>
+</body>
+</html>
