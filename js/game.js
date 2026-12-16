@@ -214,17 +214,24 @@ function replaceCards(pi, idxs, card, fromDiscard) {
     chosen.forEach(discardCard);
     return { ok: true, removed: chosen };
   }
-  // Fehlgeschlagen: Karten bleiben offen liegen, gezogene Karte kommt dazu
-  chosen.forEach((c) => { c.faceUp = true; G.players.forEach((q) => c.knownBy.add(q.idx)); });
-  p.cards.push(card);
-  let penalty = false;
-  if (idxs.length >= 3 && G.deck.length > 0) {
-    const pen = G.deck.pop();
-    pen.faceUp = false;
-    p.cards.push(pen);
-    penalty = true;
-  }
-  return { ok: false, removed: [], penalty };
+  // Fehlgeschlagen: Tausch wird abgebrochen. Die Karten wurden zum Prüfen aufgedeckt
+  // (alle haben sie gesehen) und bleiben verdeckt liegen, die gezogene Karte kommt offen auf den Ablagestapel.
+  chosen.forEach((c) => G.players.forEach((q) => c.knownBy.add(q.idx)));
+  discardCard(card);
+  return { ok: false, removed: [], shown: chosen };
+}
+
+// Nach einem Fehlversuch die geprüften Karten kurz für alle aufdecken, dann wieder umdrehen
+async function flashCards(cards, ms = 1600) {
+  const game = G;
+  cards.forEach((c) => { c.faceUp = true; });
+  G.hl = new Set(cards.map((c) => c.id));
+  render();
+  await sleep(ms);
+  if (G !== game) return;
+  cards.forEach((c) => { c.faceUp = false; });
+  G.hl.clear();
+  render();
 }
 
 function swapCards(pi, ci, oi, oci) {
@@ -365,8 +372,13 @@ async function botTurn(pi) {
     await sleep(700);
     const res = replaceCards(pi, idxs, card, fromDiscard);
     G.drawn = null;
+    if (!res.ok) {
+      addLog(`${name}s Mehrfachtausch schlägt fehl (${res.shown.map((c) => c.v).join(' und ')} sind nicht gleich) – ${card.v} kommt auf den Ablagestapel.`);
+      await flashCards(res.shown);
+      return;
+    }
     G.hl = new Set([card.id]);
-    if (idxs.length > 1) addLog(res.ok ? `${name} tauscht ${idxs.length} gleiche Karten ab!` : `${name}s Mehrfachtausch schlägt fehl.`);
+    if (idxs.length > 1) addLog(`${name} tauscht ${idxs.length} gleiche Karten ab!`);
     else addLog(`${name} tauscht eine Karte und legt ${res.removed[0].v} ab.`);
     render();
     await sleep(800);
@@ -519,14 +531,22 @@ async function confirmReplace(a) {
   const n = G.selected.length;
   const res = replaceCards(a, G.selected, card, fromDiscard);
   G.drawn = null; G.selected = [];
+  const game = G;
+  if (!res.ok) {
+    const vals = res.shown.map((c) => c.v).join(' und ');
+    addLogFor(a, `Mehrfachtausch fehlgeschlagen – ${vals} sind nicht gleich. Deine Karten bleiben liegen, die ${card.v} kommt auf den Ablagestapel.`,
+      `${nm(a)}s Mehrfachtausch schlägt fehl (${vals} sind nicht gleich) – ${card.v} kommt auf den Ablagestapel.`);
+    flashBanner('Nicht gleich – Zug vorbei');
+    G.phase = 'done';
+    await flashCards(res.shown);
+    if (G === game) finishTurn();
+    return;
+  }
   if (n === 1) addLogFor(a, `Du tauschst und legst ${res.removed[0].v} ab.`, `${nm(a)} tauscht eine Karte und legt ${res.removed[0].v} ab.`);
-  else if (res.ok) addLogFor(a, `Mehrfachtausch geglückt: ${n} × ${res.removed[0].v} abgelegt!`, `${nm(a)} tauscht ${n} × ${res.removed[0].v} ab!`);
-  else addLogFor(a, `Mehrfachtausch fehlgeschlagen – die Karten bleiben offen liegen${res.penalty ? ', dazu eine Strafkarte' : ''}.`,
-    `${nm(a)}s Mehrfachtausch schlägt fehl${res.penalty ? ' – dazu eine Strafkarte' : ''}.`);
+  else addLogFor(a, `Mehrfachtausch geglückt: ${n} × ${res.removed[0].v} abgelegt!`, `${nm(a)} tauscht ${n} × ${res.removed[0].v} ab!`);
   G.hl = new Set([card.id]);
   G.phase = 'done';
   render();
-  const game = G;
   await sleep(700);
   if (G !== game) return;
   G.hl.clear();
@@ -685,7 +705,7 @@ function promptAndButtons() {
         text = G.drawnFrom === 'deck'
           ? 'Wähle eigene Karte(n) zum Tauschen – oder lege die Karte ab.'
           : 'Karte vom Ablagestapel: Du musst sie gegen eigene Karte(n) tauschen.';
-        if (G.selected.length > 1) text += ` <span class="warn">Mehrfachtausch: Alle ${G.selected.length} Karten müssen gleich sein!</span>`;
+        if (G.selected.length > 1) text += ` <span class="warn">Mehrfachtausch: Alle ${G.selected.length} Karten müssen gleich sein – sonst ist dein Zug vorbei!</span>`;
         btns = btn('b-swap', G.selected.length > 1 ? `${G.selected.length} Karten tauschen` : 'Tauschen', 'primary', !G.selected.length);
         if (G.drawnFrom === 'deck') {
           btns += btn('b-discard', 'Ablegen');
@@ -915,7 +935,7 @@ function showRules(backToStart) {
       <li><span class="chip spy">9–10 Spähen</span> schau dir eine Karte von jemand anderem an</li>
       <li><span class="chip swap">11–12 Tausch</span> tausche eine deiner Karten ungesehen mit einer fremden</li>
       <li>Die offene Karte musst du einbauen. Sie kommt verdeckt in deine Reihe – merk sie dir.</li>
-      <li><b>Paare & mehr:</b> Du kannst mehrere gleiche Karten auf einmal gegen eine neue austauschen – deine Reihe schrumpft. Liegst du daneben, werden sie aufgedeckt und die neue Karte kommt dazu; ab 3 falschen Karten gibt's noch eine Strafkarte obendrauf.</li>
+      <li><b>Paare & mehr:</b> Du kannst mehrere gleiche Karten auf einmal gegen eine neue austauschen – deine Reihe schrumpft. Liegst du daneben, wird der Tausch abgebrochen: Alle sehen kurz deine Karten, sie bleiben verdeckt liegen, die gezogene Karte kommt offen auf den Ablagestapel und dein Zug ist vorbei.</li>
     </ul>
     <p><b>Kachpo:</b> Du glaubst, du liegst vorn? Dann ruf Kachpo – alle anderen sind noch genau einmal dran. Hast du danach die kleinste (oder gleich kleinste) Summe, kassierst du 0 Punkte. Sonst gibt's deine Summe plus 10 Strafpunkte.</p>
     <p><b>Volltreffer:</b> Liegen am Ende genau 12, 12, 13 und 13 vor dir, bekommst du 0 und alle anderen 50 Punkte.</p>

@@ -21,7 +21,7 @@ Dann <http://127.0.0.1:5173> öffnen.
 - Im eigenen Zug: Karte vom Stapel nehmen, oberste offene Karte nehmen oder **Kachpo** rufen
 - Wer eine Stapelkarte wegwirft, bekommt eine Aktion: 7–8 **Blick** (eigene Karte ansehen), 9–10 **Spähen** (fremde Karte ansehen), 11–12 **Tausch** (blind tauschen)
 - Getauschte Karten kommen immer verdeckt in die Reihe – auch die vom Ablagestapel
-- Mehrere gleiche Karten auf einmal tauschen – bei einem Fehlversuch werden sie aufgedeckt, ab 3 Karten gibt es eine Strafkarte
+- Mehrere gleiche Karten auf einmal tauschen – bei einem Fehlversuch wird der Tausch abgebrochen, die Karten bleiben verdeckt liegen, die gezogene Karte kommt auf den Ablagestapel und der Zug ist vorbei
 - Nach dem Kachpo-Ruf sind alle anderen noch einmal dran; die Runde endet auch, wenn der Stapel leer ist
 - Wertung: Wer Kachpo gerufen hat und die kleinste (oder gleich kleinste) Summe hat, bekommt 0, sonst Summe + 10. **Volltreffer** (12, 12, 13, 13) → 0, alle anderen 50
 - Genau 100 Punkte fallen einmal pro Spiel auf 50 zurück; über 100 endet das Spiel, die kleinste Gesamtsumme gewinnt
